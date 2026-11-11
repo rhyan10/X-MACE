@@ -157,9 +157,8 @@ def _excited_statistics(args, z_table, atomic_energies, excited_spec):
         dataset, batch_size=args.batch_size, shuffle=False, drop_last=False
     )
     avg_num_neighbors = modules.compute_avg_num_neighbors(loader)
-    scaling = args.scaling if args.scaling != "no_scaling" else "rms_forces_scaling"
     std, mean = modules.compute_excited_scaling(
-        loader, atomic_energies, scaling, excited_spec.n_states
+        loader, atomic_energies, args.scaling, excited_spec.n_states
     )
     return avg_num_neighbors, mean, std
 

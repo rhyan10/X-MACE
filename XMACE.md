@@ -160,7 +160,7 @@ Tutorial 8 (`tutorials/xmace/08_oscillator_strengths.ipynb`) walks through all o
 |---|---|---|---|
 | MACE-MP-0, MPA-0, OMAT-0, MATPES | `ScaleShiftMACE` | `small`, `medium-mpa-0`, `small-omat-0`, `mace-matpes-pbe-0`, ... or a path | |
 | MACE-OFF23 | `ScaleShiftMACE` | `small_off`, `medium_off`, `large_off` | |
-| MACE-OMOL-0 | `ScaleShiftMACE` (charge/spin embedding) | `mace_omol` or a path | optional `total_charge`, `total_spin` in `atoms.info` |
+| MACE-OMOL-0 | `ScaleShiftMACE` (charge/spin embedding) | `mace_omol` or a path | optional `total_charge`, `total_spin` in `atoms.info` (training, `ExcitedMACECalculator`, `mace_eval_configs`; `charge`/`spin` are read too); SHARC passes its charge and the lowest multiplicity (`spin` in MACE.template) |
 | MACE-MH-1 | `ScaleShiftMACE`, 6 heads | `mh-1` | pick the head with `--foundation_head` (e.g. `omol`, `spice_wB97M`, `omat_pbe`) |
 | MACE-POLAR-1 | `PolarMACE` | `polar-1-s`, `polar-1-m`, `polar-1-l` | `--excited_long_range=shared` or `state` |
 

@@ -87,7 +87,9 @@ def convert(text, number, from_key, to_key):
         if to_key in atoms.info:
             from_key = to_key  # already under the right key: only clean and split
         else:
-            sys.exit(f"frame {number}: neither {from_key} nor {to_key} in its info line")
+            sys.exit(
+                f"frame {number}: neither {from_key} nor {to_key} in its info line"
+            )
     strengths = np.asarray(atoms.info.pop(from_key), dtype=float).reshape(-1)
     clean = ase.Atoms(
         atoms.get_chemical_symbols(),
@@ -151,12 +153,13 @@ def main():
     counts = [0, 0, 0]
     elements = set()
     sizes = set()
-    sums, maxima, negative = None, None, 0
+    sums, maxima, negative, n_summed = None, None, 0, 0
     try:
         for number, text in frames(args.input):
             if number not in position:
                 continue
             atoms, strengths = convert(text, number, args.from_key, args.to_key)
+            negative += int((strengths < 0).sum())
             strengths = np.clip(strengths, 0.0, None)  # noise below 0
             atoms.info[args.to_key] = strengths
             part = int(split[position[number]])
@@ -171,7 +174,7 @@ def main():
                     continue
             sums += strengths
             maxima = np.maximum(maxima, strengths)
-            negative += int((strengths < 0).sum())
+            n_summed += 1
     finally:
         for handle in files:
             handle.close()
@@ -195,7 +198,7 @@ def main():
         + f" -> {out_dir}/"
     )
     print(f"{args.to_key}: {n_osc} values per frame (use --n_energies={n_osc + 1})")
-    print("mean per transition:", np.round(sums / max(sum(counts), 1), 4))
+    print("mean per transition:", np.round(sums / max(n_summed, 1), 4))
     print("max per transition: ", np.round(maxima, 4))
     print(f"elements: {' '.join(sorted(elements, key=lambda s: atomic_numbers[s]))}")
     print(f'--E0s="{e0s}" (also in {out_dir}/e0s.txt)')
@@ -205,7 +208,7 @@ def main():
             file=sys.stderr,
         )
     if negative:
-        print(f"warning: {negative} negative values", file=sys.stderr)
+        print(f"{negative} slightly negative values (numerical noise) set to 0")
 
 
 if __name__ == "__main__":

@@ -401,6 +401,13 @@ def compute_average_E0s(
     ]
     len_train = len(labelled)
     len_zs = len(z_table)
+    if len_train == 0:
+        logging.warning(
+            "No training configurations with energies: E0s set to 0 for all "
+            "elements. Give --E0s (a dictionary, or 'foundation' with a foundation "
+            "model) if energies are trained later."
+        )
+        return {z: 0.0 for z in z_table.zs}
     A = np.zeros((len_train, len_zs))
     B = np.zeros(len_train)
     for i, config in enumerate(labelled):

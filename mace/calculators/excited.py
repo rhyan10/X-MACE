@@ -235,6 +235,9 @@ class ExcitedMACECalculator(Calculator):
     state        electronic state whose energy and forces ASE uses ("energy", "forces")
     head         head of a multi-head model (name or index); default the first head
                  that is not pt_head. A ground-state head predicts one state.
+    total_charge_key, total_spin_key   atoms.info keys of the molecule's charge and
+                 spin multiplicity (default "total_charge", "total_spin", as in
+                 training), for backbones that use them; absent: 0 and 1.
 
     results (S states, P coupled state pairs, L SOCs, D dipoles, Q spin-orbit pairs):
       energy, free_energy   energy of `state` (eV)
@@ -280,6 +283,8 @@ class ExcitedMACECalculator(Calculator):
         energy_units_to_eV: float = 1.0,
         length_units_to_A: float = 1.0,
         charges_key: str = "Qs",
+        total_charge_key: str = "total_charge",
+        total_spin_key: str = "total_spin",
         models: Optional[List[torch.nn.Module]] = None,
         head: Optional[Union[str, int]] = None,
         **kwargs,
@@ -335,6 +340,8 @@ class ExcitedMACECalculator(Calculator):
         self.energy_units_to_eV = float(energy_units_to_eV)
         self.length_units_to_A = float(length_units_to_A)
         self.charges_key = charges_key
+        self.total_charge_key = total_charge_key
+        self.total_spin_key = total_spin_key
         self.layout = ExcitedModelLayout.from_model(self.head_view)
         self.nacs_per_pair = self.layout.nac_pairs is not None
 
@@ -354,10 +361,28 @@ class ExcitedMACECalculator(Calculator):
             raise ValueError("No model files given")
         return paths
 
-    def _atoms_to_batch(self, atoms: ase.Atoms):
-        keyspec = data.KeySpecification(
-            info_keys={}, arrays_keys={"charges": self.charges_key}
+    def key_specification(
+        self, atoms: Optional[ase.Atoms] = None
+    ) -> data.KeySpecification:
+        """What is read from atoms: per-atom charges and the molecule's total charge
+        and spin (multiplicity) for backbones that use them (e.g. MACE-OMOL,
+        MACE-POLAR-1). atoms.info "charge"/"spin" (the MACECalculator convention)
+        are used when the configured keys are absent; without either, charge 0 and
+        a singlet are assumed."""
+        info_keys = {}
+        for name, key, fallback in (
+            ("total_charge", self.total_charge_key, "charge"),
+            ("total_spin", self.total_spin_key, "spin"),
+        ):
+            if atoms is not None and key not in atoms.info and fallback in atoms.info:
+                key = fallback
+            info_keys[name] = key
+        return data.KeySpecification(
+            info_keys=info_keys, arrays_keys={"charges": self.charges_key}
         )
+
+    def _atoms_to_batch(self, atoms: ase.Atoms):
+        keyspec = self.key_specification(atoms)
         config = data.config_from_atoms(atoms, key_specification=keyspec)
         with torch_tools.default_dtype(
             torch.float64 if self.default_dtype == "float64" else torch.float32
@@ -493,7 +518,7 @@ def evaluate_excited_configs(
     )
     z_table, r_max = calc.z_table, calc.r_max
     configs = [
-        data.config_from_atoms(atoms, key_specification=data.KeySpecification())
+        data.config_from_atoms(atoms, key_specification=calc.key_specification(atoms))
         for atoms in atoms_list
     ]
     with torch_tools.default_dtype(

@@ -72,6 +72,9 @@ class SharcCalculator:
                    (NAC * dE, as the model predicts them), "socs", "dipoles"
     energy_unit, distance_unit   units the model was trained in
     head           head of a multi-head model to use (default: the first excited head)
+    charge, spin   total charge and spin multiplicity of the molecule, passed to
+                   backbones that use them (e.g. MACE-OMOL); default charge 0 and the
+                   lowest multiplicity SHARC asks for (1 for singlets)
 
     Models trained with --states (multiplicities) give, for every multiplicity, as many
     states as SHARC asks for or more (the lowest ones are used). The symmetry of the
@@ -107,6 +110,8 @@ class SharcCalculator:
         calculator: Optional[ExcitedMACECalculator] = None,
         states: Optional[Sequence[int]] = None,
         head: Optional[str] = None,
+        charge: float = 0.0,
+        spin: Optional[float] = None,
     ):
         if energy_unit not in ENERGY_UNITS_TO_HARTREE:
             raise ValueError(
@@ -157,9 +162,14 @@ class SharcCalculator:
 
         self.molecule = ase.Atoms(symbols=list(atom_types))
         self.n_atoms = len(self.molecule)
+        if spin is None:
+            spin = next(m + 1 for m, n in enumerate(self.states) if n > 0)
+        self.charge, self.spin = float(charge), float(spin)
         self.calc = calculator or ExcitedMACECalculator(
             model_paths=model_paths, device=device, head=head
         )
+        self.molecule.info[self.calc.total_charge_key] = self.charge
+        self.molecule.info[self.calc.total_spin_key] = self.spin
         self.layout = self.calc.layout
         self.n_model_states = self.calc.n_states
         self._setup_state_map()

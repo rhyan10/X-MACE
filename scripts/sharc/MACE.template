@@ -10,3 +10,7 @@ distance_unit  Ang                         # Ang or Bohr
                                            # (Hartree, eV, cm-1)
 # head         excited                     # head of a multi-head model (default: the
                                            # first head that is not pt_head)
+# spin         1                           # multiplicity given to backbones that use
+                                           # charge and spin (e.g. MACE-OMOL); default:
+                                           # the lowest multiplicity requested. The
+                                           # charge is SHARC's (charge in QM.in)

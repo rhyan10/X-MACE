@@ -83,10 +83,11 @@ def labels_from_sharc(
     pairs = same_multiplicity_pairs(states)
     if nacdr is not None:
         nacdr = np.asarray(nacdr, dtype=float)
-        nacs = np.stack([nacdr[first[i], first[j]] for i, j in pairs], axis=1)
-        labels["nacs"] = (
-            nacs / BOHR_TO_ANGSTROM if pairs else np.zeros((nacdr.shape[2], 0, 3))
-        )
+        if pairs:
+            nacs = np.stack([nacdr[first[i], first[j]] for i, j in pairs], axis=1)
+            labels["nacs"] = nacs / BOHR_TO_ANGSTROM
+        else:  # one state per multiplicity: no couplings
+            labels["nacs"] = np.zeros((nacdr.shape[2], 0, 3))
     if dm is not None:
         dm = np.real(np.asarray(dm))
         permanent = [dm[:, a, a] for a in first]

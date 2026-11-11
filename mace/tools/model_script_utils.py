@@ -46,7 +46,13 @@ def configure_excited_state_args(args, excited_spec) -> None:
         f"{args.model}: {excited_spec.describe()}, "
         f"coupling parity={getattr(args, 'coupling_parity', 'both')}, "
         f"pair repulsion={'on' if args.pair_repulsion else 'off'}, "
-        f"backbone={getattr(args, 'excited_backbone', 'ScaleShiftMACE')}, "
+        "backbone="
+        + (
+            "from the foundation model"
+            if getattr(args, "foundation_model", None)
+            else getattr(args, "excited_backbone", "ScaleShiftMACE")
+        )
+        + ", "
         f"long range={getattr(args, 'excited_long_range', 'shared')}"
     )
     args.excited_spec = excited_spec

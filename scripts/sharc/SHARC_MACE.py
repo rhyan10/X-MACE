@@ -57,6 +57,7 @@ TEMPLATE_DEFAULTS = {
     "distance_unit": "Ang",
     "soc_unit": None,  # default: same unit as the energies
     "head": None,  # head of a multi-head model (default: the first excited head)
+    "spin": None,  # multiplicity given to the model (default: the lowest one requested)
 }
 TEMPLATE_TYPES = {
     "model_file": str,
@@ -66,6 +67,7 @@ TEMPLATE_TYPES = {
     "distance_unit": str,
     "soc_unit": str,
     "head": str,
+    "spin": int,
 }
 
 
@@ -223,11 +225,28 @@ class SHARC_MACE(SHARC_FAST):
             properties=template["properties"],
             soc_to_au=soc_to_au,
             head=template["head"],
+            charge=self._charge(),
+            spin=template["spin"],
         )
         self.log.info(
             f"MACE model {self._model_file()} ({self.calculator.mode}), SHARC states "
             f"{list(self.QMin.molecule['states'])}, properties {self.calculator.properties}"
         )
+
+    def _charge(self) -> float:
+        """Total charge of the molecule: SHARC keeps one per multiplicity (the
+        charge keyword of QM.in); the one of the lowest multiplicity requested."""
+        try:
+            charge = self.QMin.molecule["charge"]
+        except (KeyError, TypeError):
+            charge = None
+        if charge is None:
+            return 0.0
+        if np.ndim(charge) == 0:
+            return float(charge)
+        states = list(self.QMin.molecule["states"])
+        first = next((m for m, n in enumerate(states) if n > 0), 0)
+        return float(charge[first]) if first < len(charge) else 0.0
 
     # ----- phase continuity between separate calls (sharc.x) ----------------------------
     def _phase_file(self, step: int) -> str:

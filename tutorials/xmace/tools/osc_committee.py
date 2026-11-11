@@ -46,7 +46,7 @@ def expand(patterns):
 def committee_predictions(calc, frames, batch_size):
     """[n_models, n_frames, O] oscillator strengths of every committee member."""
     configs = [
-        data.config_from_atoms(atoms, key_specification=data.KeySpecification())
+        data.config_from_atoms(atoms, key_specification=calc.key_specification(atoms))
         for atoms in frames
     ]
     dtype = torch.float64 if calc.default_dtype == "float64" else torch.float32
@@ -74,6 +74,22 @@ def committee_predictions(calc, frames, batch_size):
             values.append(torch_tools.to_numpy(out["oscillator_strengths"])[:, :n_osc])
         results.append(np.concatenate(values))
     return np.stack(results)
+
+
+def reference(frames, key, n_osc):
+    """[n_frames, n_osc] reference values; as in training, a list with one more value
+    starting with 0 (the ground state's own entry) is accepted."""
+    rows = []
+    for k, atoms in enumerate(frames):
+        values = np.asarray(atoms.info[key], dtype=float).reshape(-1)
+        if values.size == n_osc + 1 and abs(values[0]) < 1e-12:
+            values = values[1:]
+        if values.size != n_osc:
+            raise SystemExit(
+                f"frame {k}: {values.size} values under {key}, the models predict {n_osc}"
+            )
+        rows.append(values)
+    return np.array(rows)
 
 
 def report(pred, std, ref):
@@ -133,8 +149,7 @@ def main():
     print(f"{len(frames)} frames with predictions written to {args.out}")
 
     if all(args.ref_key in atoms.info for atoms in frames):
-        ref = np.array([np.reshape(atoms.info[args.ref_key], -1) for atoms in frames])
-        report(mean, std, ref[:, : mean.shape[1]])
+        report(mean, std, reference(frames, args.ref_key, mean.shape[1]))
 
 
 if __name__ == "__main__":
