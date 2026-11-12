@@ -990,6 +990,7 @@ EXCITED_SUBMODULES = (
     "adapter_radial",
     "adapter_interaction",
     "adapter_product",
+    "attention",
     "readouts",
     "socs_readouts",
     "nacs_readouts",

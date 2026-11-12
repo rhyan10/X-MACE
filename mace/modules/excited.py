@@ -30,6 +30,7 @@ from .blocks import (
     RadialEmbeddingBlock,
     RealAgnosticResidualInteractionBlock,
 )
+from .global_attention import GlobalAttentionBlock, attention_config
 from .spin_states import (
     default_oscillator_strength_num,
     parse_states,
@@ -604,6 +605,11 @@ class ExcitedMACE(torch.nn.Module):
                 electrostatic energy changes by C(q_s) - C(q_backbone), with C the
                 Coulomb energy of Gaussian charges; molecules (no periodic cells) only.
 
+    attention_layers (heads, dim, distance): Psiformer-style global self-attention
+    layers over all atoms of a molecule on the adapter features, before the readouts
+    (mace.modules.global_attention), so that every readout sees the whole molecule,
+    also beyond the receptive field of message passing. New layers are the identity.
+
     coupling_parity: a coupling between two states changes sign with the phase of
     either state, and an improper operation can flip those phases, so a coupling vector
     may behave as a polar or an axial vector. "both" (default) gives every coupling
@@ -630,6 +636,10 @@ class ExcitedMACE(torch.nn.Module):
         adapter_num_polynomial_cutoff: int = 5,
         long_range_mode: str = "shared",
         charge_smearing: float = 1.0,
+        attention_layers: int = 0,
+        attention_heads: int = 4,
+        attention_dim: int = 8,
+        attention_distance: bool = True,
         coupling_parity: str = "both",
         delta_scale: Optional[Sequence[float]] = None,
         delta_shift: Optional[Sequence[Sequence[float]]] = None,
@@ -860,6 +870,13 @@ class ExcitedMACE(torch.nn.Module):
             "adapter_num_polynomial_cutoff": int(adapter_num_polynomial_cutoff),
         }
         feature_irreps = backbone_irreps + [adapter_irreps]
+        # global self-attention over the atoms of each molecule on the adapter features
+        # (Psiformer-style; mace.modules.global_attention); identity when new
+        self.attention = torch.nn.ModuleList()
+        self.attention_config = attention_config(0)
+        self.add_attention(
+            attention_layers, attention_heads, attention_dim, attention_distance
+        )
 
         # readouts (outputs of all heads concatenated)
         self.readouts = self._scalar_readouts(
@@ -947,12 +964,39 @@ class ExcitedMACE(torch.nn.Module):
             self._buffers["osc_scale"] = torch.ones(
                 reference.shape[0], 1, dtype=reference.dtype, device=reference.device
             )
+        if "attention" not in self._modules:
+            # models saved before global attention existed have none
+            self._modules["attention"] = torch.nn.ModuleList()
+            self.attention_config = attention_config(0)
         if "osc_num" not in self.__dict__:
             self.osc_num = 0
             self.compute_oscillator_strengths = False
             self.head_layouts = [
                 {"osc_num": 0, **dict(layout)} for layout in self.head_layouts
             ]
+
+    @torch.jit.unused
+    def add_attention(
+        self, layers: int, heads: int = 4, dim: int = 8, distance: bool = True
+    ) -> None:
+        """Global attention layers on the adapter features (none if layers = 0). New
+        layers are the identity, so the model's predictions do not change until they
+        are trained (e.g. attention added to a trained model)."""
+        if int(layers) <= 0:
+            return
+        if len(self.attention) > 0:
+            raise ValueError("The model already has global attention layers")
+        irreps = o3.Irreps(self.adapter_config["adapter_irreps"])
+        reference = self.adapter_in.weight
+        self.attention = torch.nn.ModuleList(
+            [
+                GlobalAttentionBlock(
+                    irreps, num_heads=heads, head_dim=dim, distance=distance
+                ).to(dtype=reference.dtype, device=reference.device)
+                for _ in range(int(layers))
+            ]
+        )
+        self.attention_config = attention_config(layers, heads, dim, distance)
 
     def _zero_init_energy_readouts(self) -> bool:
         return True
@@ -1204,6 +1248,15 @@ class ExcitedMACE(torch.nn.Module):
         adapter_feats = self.adapter_product(
             node_feats=adapter_feats, sc=sc, node_attrs=data["node_attrs"]
         )
+        if len(self.attention) > 0:
+            if "pbc" in data and bool(torch.any(data["pbc"])):
+                raise RuntimeError(
+                    "Global attention supports molecules only (no periodic cells)"
+                )
+            for block in self.attention:
+                adapter_feats = block(
+                    adapter_feats, data["positions"], data["batch"], data["ptr"]
+                )
         features.append(adapter_feats)
         return features
 

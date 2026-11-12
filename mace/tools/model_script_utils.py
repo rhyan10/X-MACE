@@ -1,5 +1,6 @@
 import ast
 import logging
+from typing import Any, Dict
 
 import numpy as np
 import torch
@@ -7,6 +8,7 @@ from e3nn import o3
 
 from mace import modules
 from mace.data.excited import add_excited_state_keys, spec_layout
+from mace.modules.global_attention import attention_config
 from mace.modules.wrapper_ops import CuEquivarianceConfig
 from mace.tools.deprecation import warn
 from mace.tools.finetuning_utils import load_foundations_elements, load_foundations_mdp
@@ -54,6 +56,11 @@ def configure_excited_state_args(args, excited_spec) -> None:
         )
         + ", "
         f"long range={getattr(args, 'excited_long_range', 'shared')}"
+        + (
+            f", global attention={args.excited_attention_layers} layers"
+            if getattr(args, "excited_attention_layers", None)
+            else ""
+        )
     )
     args.excited_spec = excited_spec
 
@@ -591,9 +598,23 @@ def _from_excited_foundation(
     )
     args.r_max = float(model_foundation.r_max)
     args.avg_num_neighbors = float(model_foundation.interactions[0].avg_num_neighbors)
+    attention = _foundation_attention(args, model_foundation)
+    foundation_attention = len(getattr(model_foundation, "attention", []))
     if can_continue:
         model = model_foundation.select_heads(sources)
         model.heads = list(heads)
+        if attention["layers"] > 0 and foundation_attention == 0:
+            model.add_attention(
+                attention["layers"],
+                attention["heads"],
+                attention["dim"],
+                attention["distance"],
+            )
+            logging.info(
+                f"Adding {attention['layers']} global attention layers to the "
+                "excited-state foundation model; they start as the identity, so the "
+                "model starts from the foundation's predictions"
+            )
         logging.info(
             "Continuing from the excited-state foundation model: every head keeps all "
             "weights of its source head ("
@@ -646,6 +667,7 @@ def _from_excited_foundation(
         delta_scale=[float(scale) for scale, _ in stats],
         osc_scale=osc_scale,
         adapter_irreps=o3.Irreps(adapter.pop("adapter_irreps")),
+        **_attention_kwargs(attention),
         **adapter,
     )
     if args.model == "AutoencoderExcitedMACE":
@@ -664,6 +686,8 @@ def _from_excited_foundation(
         getattr(model, name).load_state_dict(
             getattr(model_foundation, name).state_dict()
         )
+    if foundation_attention > 0:
+        model.attention.load_state_dict(model_foundation.attention.state_dict())
     device = torch.device(args.device)
     if adds_osc:
         # the same model with oscillator strengths added: keep every other weight,
@@ -704,6 +728,43 @@ def _from_excited_foundation(
         + " are new, every state starts from the backbone energy"
     )
     return model, dict(EXCITED_OUTPUT_ARGS)
+
+
+def _requested_attention(args) -> Dict[str, Any]:
+    """The global attention of this run's model (mace.modules.global_attention)."""
+    return attention_config(
+        getattr(args, "excited_attention_layers", None) or 0,
+        getattr(args, "excited_attention_heads", 4),
+        getattr(args, "excited_attention_dim", 8),
+        getattr(args, "excited_attention_distance", True),
+    )
+
+
+def _foundation_attention(args, model_foundation) -> Dict[str, Any]:
+    """Attention of a model built from an excited-state foundation: the foundation's
+    (kept), or the requested one when the foundation has none."""
+    own = dict(
+        getattr(model_foundation, "attention_config", None) or attention_config(0)
+    )
+    if getattr(args, "excited_attention_layers", None) is None:
+        return own
+    requested = _requested_attention(args)
+    if own["layers"] > 0 and requested != own:
+        raise ValueError(
+            f"The excited-state foundation model has global attention {own}; it is "
+            f"kept as it is (leave out the --excited_attention_* options), not changed "
+            f"to {requested}"
+        )
+    return requested
+
+
+def _attention_kwargs(config: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "attention_layers": int(config["layers"]),
+        "attention_heads": int(config["heads"]),
+        "attention_dim": int(config["dim"]),
+        "attention_distance": bool(config["distance"]),
+    }
 
 
 def _adds_only_oscillator_strengths(
@@ -817,6 +878,7 @@ def configure_excited_model(
         adapter_max_ell=args.max_ell,
         long_range_mode=getattr(args, "excited_long_range", "shared"),
         charge_smearing=getattr(args, "excited_charge_smearing", 1.0),
+        **_attention_kwargs(_requested_attention(args)),
         coupling_parity=getattr(args, "coupling_parity", "both"),
         delta_scale=[float(scale) for scale, _ in stats],
         delta_shift=[

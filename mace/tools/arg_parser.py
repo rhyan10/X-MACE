@@ -1585,6 +1585,44 @@ def add_excited_state_arguments(parser) -> None:
         default=1.0,
     )
     parser.add_argument(
+        "--excited_attention_layers",
+        help=(
+            "Psiformer-style global self-attention layers over all atoms of a molecule "
+            "on the adapter features, before the readouts, so that the excited states "
+            "see the whole molecule beyond the receptive field of message passing "
+            "(e.g. charge transfer in large molecules; molecules only). 0: none "
+            "(default from scratch); with an excited-state foundation model its own "
+            "attention is kept, and a model without it gets new layers that start as "
+            "the identity"
+        ),
+        type=int,
+        default=None,
+    )
+    parser.add_argument(
+        "--excited_attention_heads",
+        help="Attention heads of --excited_attention_layers",
+        type=int,
+        default=4,
+    )
+    parser.add_argument(
+        "--excited_attention_dim",
+        help=(
+            "Query/key channels per head and irrep (scalars and vectors) of "
+            "--excited_attention_layers"
+        ),
+        type=int,
+        default=8,
+    )
+    parser.add_argument(
+        "--excited_attention_distance",
+        help=(
+            "Add a learnt function of the distance between the two atoms to the "
+            "attention weights of --excited_attention_layers"
+        ),
+        type=str2bool,
+        default=True,
+    )
+    parser.add_argument(
         "--excited_adapter_irreps",
         help=(
             "Irreps of the equivariant adapter layer on top of the backbone that provides "

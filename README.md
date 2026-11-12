@@ -22,7 +22,8 @@ correction, so any MACE architecture or foundation model can carry excited state
 * **Any backbone and foundation model.** `ScaleShiftMACE`, `MACE`, `MACELES`,
   `PolarMACE`, `MagneticScaleShiftMACE`, from scratch or from MACE-MP/MPA/OMAT/MATPES,
   MACE-OFF, MACE-OMOL, MACE-MH-1 and MACE-POLAR-1; shared or state-specific
-  electrostatics.
+  electrostatics; optional Psiformer-style global attention over all atoms of a
+  molecule, for excited states of large molecules beyond the receptive field.
 * **Fine-tuning.** Full fine-tuning, frozen layers, per-group learning rates, LoRA,
   multi-head fine-tuning with replay and pseudolabels; a trained X-MACE model is
   itself a foundation (continue on more data, or transfer to new states).
