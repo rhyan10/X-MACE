@@ -23,7 +23,7 @@ from mace.modules.spin_states import (
 
 from .utils import Configuration
 
-EXCITED_MODELS = ("ExcitedMACE", "AutoencoderExcitedMACE")
+EXCITED_MODELS = ("ExcitedMACE", "AutoencoderExcitedMACE", "LEHExcitedMACE")
 
 
 def num_state_pairs(n_states: int) -> int:

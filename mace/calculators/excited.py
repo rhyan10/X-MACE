@@ -23,7 +23,7 @@ from mace.modules.spin_states import (
 )
 from mace.tools import torch_geometric, torch_tools, utils
 
-EXCITED_MODEL_CLASSES = ("ExcitedMACE", "AutoencoderExcitedMACE")
+EXCITED_MODEL_CLASSES = ("ExcitedMACE", "AutoencoderExcitedMACE", "LEHExcitedMACE")
 
 
 def is_excited_model(model: torch.nn.Module) -> bool:

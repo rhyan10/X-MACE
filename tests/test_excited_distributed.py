@@ -39,6 +39,8 @@ CASES = {
     "state_charges": dict(long_range_mode="state"),
     "mixed_heads": dict(heads=True),
     "fixed_parity": dict(coupling_parity="fixed"),
+    "leh": dict(leh=True),
+    "leh_ground_coupling": dict(leh=True, leh_ground_coupling=True),
 }
 
 
@@ -51,6 +53,29 @@ def _free_port() -> int:
 def _model(case: str) -> torch.nn.Module:
     torch.manual_seed(7)
     options = dict(CASES[case])
+    if options.pop("leh", False):
+        from conftest import model_config  # pylint: disable=import-outside-toplevel
+
+        from mace.modules import (  # pylint: disable=import-outside-toplevel
+            LEHExcitedMACE,
+        )
+
+        model = LEHExcitedMACE(
+            **model_config(),
+            n_energies=3,
+            compute_nacs=True,
+            compute_socs=True,
+            compute_dipoles=True,
+            leh_shift=[[2.0]],
+            **options,
+        )
+        with torch.no_grad():
+            for readout in list(model.readouts):
+                last = getattr(readout, "linear_2", None) or readout.linear
+                last.weight.normal_(0.0, 0.3)
+            for net in model.leh_ground:
+                net[-1].weight.normal_(0.0, 0.3)
+        return model
     if options.pop("heads", False):
         from conftest import model_config  # pylint: disable=import-outside-toplevel
 

@@ -149,6 +149,7 @@ def build_default_arg_parser() -> argparse.ArgumentParser:
             "MagneticScaleShiftMACE",
             "ExcitedMACE",
             "AutoencoderExcitedMACE",
+            "LEHExcitedMACE",
         ],
     )
     parser.add_argument(
@@ -1583,6 +1584,49 @@ def add_excited_state_arguments(parser) -> None:
         help="Width (Å) of the Gaussian charges of --excited_long_range=state",
         type=float,
         default=1.0,
+    )
+    parser.add_argument(
+        "--leh_channels",
+        help=(
+            "LEHExcitedMACE: rows per atom of the local excitation Hamiltonian (k); "
+            "k x atoms must be at least the number of excited states of a multiplicity"
+        ),
+        type=int,
+        default=1,
+    )
+    parser.add_argument(
+        "--leh_cutoff",
+        help="LEHExcitedMACE: cutoff (Å) of the atom-pair blocks (at most r_max)",
+        type=float,
+        default=5.0,
+    )
+    parser.add_argument(
+        "--leh_bound_onsite",
+        help="LEHExcitedMACE: soft bound c tanh(x/c) of the onsite blocks (eV); 0: none",
+        type=float,
+        default=12.0,
+    )
+    parser.add_argument(
+        "--leh_bound_pair",
+        help="LEHExcitedMACE: soft bound of the pair blocks and ground couplings (eV)",
+        type=float,
+        default=5.0,
+    )
+    parser.add_argument(
+        "--leh_ground_coupling",
+        help=(
+            "LEHExcitedMACE: put the ground state into the matrix of its multiplicity, "
+            "with local couplings to every atom's rows (S1/S0 crossings with the shape "
+            "of a two-state crossing; separability then approximate)"
+        ),
+        type=str2bool,
+        default=False,
+    )
+    parser.add_argument(
+        "--leh_hidden",
+        help="LEHExcitedMACE: width of the onsite, pair and ground-coupling networks",
+        type=int,
+        default=64,
     )
     parser.add_argument(
         "--excited_attention_layers",

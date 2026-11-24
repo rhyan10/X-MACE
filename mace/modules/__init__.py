@@ -36,6 +36,7 @@ from .excited import (
     fit_excited_shifts,
 )
 from .excited_loss import WeightedExcitedStatesLoss
+from .local_hamiltonian import LEHExcitedMACE
 from .extensions import (
     MACELES,
     MagneticScaleShiftMACE,
@@ -134,6 +135,7 @@ __all__ = [
     "EnergyDipolesMACE",
     "ExcitedMACE",
     "AutoencoderExcitedMACE",
+    "LEHExcitedMACE",
     "WeightedExcitedStatesLoss",
     "compute_excited_scaling",
     "excited_head_layout",

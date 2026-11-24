@@ -66,6 +66,9 @@ On a GPU, add `--device=cuda` in notebooks 03 and 04 and training takes minutes.
 * `tools/so2_lvc.py` — helpers for the tutorials: the SO2 LVC model, Wigner sampling,
   reference calculations with SHARC's LVC interface, writing and running SHARC
   trajectories, reading `output.lis`.
+* `tools/dimer_check.py` — size consistency of any excited-state model: excitation
+  energies of dimers against the union of their monomers' (see XMACE.md, local
+  excitation Hamiltonian).
 * `tools/ct_toy.py` — a toy charge-transfer data set beyond the receptive field, to try
   `--excited_attention_layers` (see XMACE.md, global attention).
 * `tools/prepare_osc_data.py`, `tools/osc_committee.py`, `tools/train_committee_osc.slurm`

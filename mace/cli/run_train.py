@@ -311,8 +311,8 @@ def run(args) -> None:
             )
             if excited_spec is None:
                 raise ValueError(
-                    "An excited-state foundation model needs --model=ExcitedMACE or "
-                    "AutoencoderExcitedMACE"
+                    "An excited-state foundation model needs --model=ExcitedMACE, "
+                    "AutoencoderExcitedMACE or LEHExcitedMACE"
                 )
             if not args.foundation_model_elements:
                 logging.info(

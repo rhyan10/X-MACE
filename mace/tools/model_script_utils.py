@@ -74,7 +74,7 @@ def configure_model(
     z_table=None,
     head_configs=None,
 ):
-    if args.model in ("ExcitedMACE", "AutoencoderExcitedMACE"):
+    if args.model in ("ExcitedMACE", "AutoencoderExcitedMACE", "LEHExcitedMACE"):
         model, output_args = configure_excited_model(
             args, train_loader, atomic_energies, model_foundation, heads, z_table
         )
@@ -670,12 +670,9 @@ def _from_excited_foundation(
         **_attention_kwargs(attention),
         **adapter,
     )
-    if args.model == "AutoencoderExcitedMACE":
-        model = modules.AutoencoderExcitedMACE(
-            **kwargs, num_permutational_invariant=args.num_permutational_invariant
-        )
-    else:
-        model = modules.ExcitedMACE(**kwargs)
+    model = _build_excited_model(
+        args, kwargs, train_loader, layouts, model_foundation=model_foundation
+    )
     for name in (
         "adapter_in",
         "adapter_radial",
@@ -728,6 +725,109 @@ def _from_excited_foundation(
         + " are new, every state starts from the backbone energy"
     )
     return model, dict(EXCITED_OUTPUT_ARGS)
+
+
+LEH_STRUCTURE = ("leh_channels", "leh_cutoff", "leh_ground_coupling", "leh_hidden")
+
+
+def leh_statistics(train_loader, layouts):
+    """Per head and multiplicity, the mean excitation energy (E_s - E_S0) of the
+    training frames with energies (eps0 of LEHExcitedMACE), and per head the fewest
+    atoms of a frame. Summed over all ranks when distributed."""
+    n_heads = len(layouts)
+    n_mult = max(len(layout.get("states") or [1]) for layout in layouts)
+    sums = torch.zeros(n_heads, n_mult, dtype=torch.float64)
+    counts = torch.zeros(n_heads, n_mult, dtype=torch.float64)
+    fewest = torch.full((n_heads,), 1e9, dtype=torch.float64)
+    for batch in train_loader:
+        heads = batch.head.view(-1).to(torch.long).cpu()
+        num_atoms = (batch.ptr[1:] - batch.ptr[:-1]).to(torch.float64).cpu()
+        energy = batch.energy.view(batch.num_graphs, -1).to(torch.float64).cpu()
+        labelled = ((batch.weight * batch.energy_weight) > 0).cpu()
+        for h, layout in enumerate(layouts):
+            mine = heads == h
+            if bool(mine.any()):
+                fewest[h] = torch.minimum(fewest[h], num_atoms[mine].min())
+            rows = mine & labelled
+            if not bool(rows.any()):
+                continue
+            states = [int(n) for n in (layout.get("states") or [layout["n_states"]])]
+            start = 0
+            for m, n in enumerate(states):
+                first = start + (1 if start == 0 else 0)
+                if start + n > first:
+                    gaps = energy[rows, first : start + n] - energy[rows, :1]
+                    sums[h, m] += gaps.sum()
+                    counts[h, m] += gaps.numel()
+                start += n
+    if torch.distributed.is_available() and torch.distributed.is_initialized():
+        backend = torch.distributed.get_backend()
+        device = (
+            torch.device("cuda", torch.cuda.current_device())
+            if backend == "nccl"
+            else torch.device("cpu")
+        )
+        packed = torch.cat([sums.view(-1), counts.view(-1)]).to(device)
+        torch.distributed.all_reduce(packed)
+        sums, counts = (t.view(n_heads, n_mult).cpu() for t in packed.chunk(2))
+        fewest = fewest.to(device)
+        torch.distributed.all_reduce(fewest, op=torch.distributed.ReduceOp.MIN)
+        fewest = fewest.cpu()
+    shifts = torch.where(
+        counts > 0, sums / counts.clamp(min=1.0), torch.zeros_like(sums)
+    )
+    return shifts.tolist(), [int(x) for x in fewest.tolist()]
+
+
+def _build_excited_model(args, kwargs, train_loader, layouts, model_foundation=None):
+    """The excited-state model of args.model from the shared keyword arguments."""
+    if args.model == "AutoencoderExcitedMACE":
+        return modules.AutoencoderExcitedMACE(
+            **kwargs, num_permutational_invariant=args.num_permutational_invariant
+        )
+    if args.model != "LEHExcitedMACE":
+        return modules.ExcitedMACE(**kwargs)
+    options = {
+        "leh_channels": int(getattr(args, "leh_channels", 1)),
+        "leh_cutoff": float(getattr(args, "leh_cutoff", 5.0)),
+        "leh_bound_onsite": float(getattr(args, "leh_bound_onsite", 12.0)),
+        "leh_bound_pair": float(getattr(args, "leh_bound_pair", 5.0)),
+        "leh_ground_coupling": bool(getattr(args, "leh_ground_coupling", False)),
+        "leh_hidden": int(getattr(args, "leh_hidden", 64)),
+    }
+    own = getattr(model_foundation, "leh_config", None)
+    if own is not None:
+        # an LEH foundation keeps the structure of its matrices
+        changed = {k: own[k] for k in LEH_STRUCTURE if options[k] != own[k]}
+        if changed:
+            logging.info(f"Using the LEH options of the foundation model: {changed}")
+        options.update({k: own[k] for k in LEH_STRUCTURE})
+        options["leh_bound_onsite"] = own["leh_bound_onsite"]
+        options["leh_bound_pair"] = own["leh_bound_pair"]
+    shifts, fewest = leh_statistics(train_loader, layouts)
+    from mace.modules.local_hamiltonian import (  # pylint: disable=import-outside-toplevel
+        leh_blocks,
+    )
+
+    k = options["leh_channels"]
+    for block in leh_blocks(layouts):
+        h = block["head"]
+        if fewest[h] < 1e9 and k * fewest[h] < block["excited"]:
+            raise ValueError(
+                f"LEHExcitedMACE: a training frame of head {h} has {fewest[h]} atoms, so "
+                f"its matrix has {k * fewest[h]} rows for {block['excited']} excited "
+                f"states of one multiplicity; use --leh_channels="
+                f"{-(-block['excited'] // fewest[h])} or more"
+            )
+    for h, values in enumerate(shifts):
+        logging.info(
+            f"LEHExcitedMACE head {h}: mean excitation energy per multiplicity "
+            + ", ".join(f"{v:.3f}" for v in values)
+            + f" eV; {k} row(s) per atom, pair cutoff "
+            + f"{min(options['leh_cutoff'], float(args.r_max))} Å"
+            + (", ground state in the matrix" if options["leh_ground_coupling"] else "")
+        )
+    return modules.LEHExcitedMACE(**kwargs, **options, leh_shift=shifts)
 
 
 def _requested_attention(args) -> Dict[str, Any]:
@@ -889,12 +989,7 @@ def configure_excited_model(
     )
     if backbone_heads is not None:
         kwargs.update(heads=list(heads), backbone_heads=backbone_heads)
-    if args.model == "AutoencoderExcitedMACE":
-        model = modules.AutoencoderExcitedMACE(
-            **kwargs, num_permutational_invariant=args.num_permutational_invariant
-        )
-    else:
-        model = modules.ExcitedMACE(**kwargs)
+    model = _build_excited_model(args, kwargs, train_loader, layouts)
     if model_foundation is not None:
         # states start from the foundation's energy: fit their shifts to the data
         logging.info(

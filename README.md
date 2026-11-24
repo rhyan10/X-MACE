@@ -27,6 +27,10 @@ correction, so any MACE architecture or foundation model can carry excited state
 * **Fine-tuning.** Full fine-tuning, frozen layers, per-group learning rates, LoRA,
   multi-head fine-tuning with replay and pseudolabels; a trained X-MACE model is
   itself a foundation (continue on more data, or transfer to new states).
+* **Size-consistent excitation energies.** `LEHExcitedMACE` takes them from a local
+  excitation Hamiltonian (LEH-MACE, Friederich 2026): separated molecules give the
+  union of their spectra, and larger molecules are assembled from local pieces;
+  optionally with the ground state in the matrix.
 * **Heads.** Several excited-state and ground-state data sets (different methods,
   numbers of states or multiplicities) in one model.
 * **Scale.** Multi-GPU data-parallel training, sharded HDF5 data, restartable runs,
@@ -149,6 +153,17 @@ and MACE:
   year = {2022},
   eprint = {2205.06643},
   archiveprefix = {arXiv}
+}
+```
+
+With `LEHExcitedMACE`, please also cite the local excitation Hamiltonian:
+
+```bibtex
+@article{friederich2026leh,
+  title={Toward universal excited-state machine-learned potentials: a local excitation Hamiltonian for size consistency and transferability},
+  author={Friederich, Pascal},
+  journal={arXiv preprint arXiv:2611.11019},
+  year={2026}
 }
 ```
 
