@@ -370,8 +370,18 @@ class LEHExcitedMACE(ExcitedMACE):
         ground state) and its lowest L excitation energies."""
         H = self.leh_matrices(data, node_feats)
         num_graphs, blocks, size = H.shape[0], H.shape[1], H.shape[2]
-        values = torch.linalg.eigvalsh(H.reshape(-1, size, size)).view(
-            num_graphs, blocks, size
+        if not bool(torch.isfinite(H).all()):
+            raise RuntimeError(
+                "LEHExcitedMACE: the excitation Hamiltonian contains NaN or inf, the "
+                "model's features are not finite (training diverged: lower --lr, or "
+                "check the data for broken geometries)"
+            )
+        # always in float64: the eigensolvers of float32 (cuSOLVER in particular) fail
+        # to converge for larger matrices with a wide spectrum (padding rows)
+        values = (
+            torch.linalg.eigvalsh(H.reshape(-1, size, size).to(torch.float64))
+            .to(H.dtype)
+            .view(num_graphs, blocks, size)
         )
         levels = self.leh_levels
         if size < levels + 1:  # fewer rows than states: padding values

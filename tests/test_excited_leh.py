@@ -362,3 +362,26 @@ def test_command_line(tmp_path):
     )
     assert result.returncode != 0
     assert "--leh_channels=2" in result.stdout + result.stderr
+
+
+def test_float32_model_and_non_finite_features(bare):
+    """float32 models diagonalise in float64 (float32 eigensolvers fail to converge for
+    larger matrices); a non-finite matrix gives a clear error."""
+    model = _leh(n_states=4, ground_coupling=True)
+    reference = _out(model, bare)
+    single = model.float()
+    batch = atoms_to_batch(bare, None).to_dict()
+    batch = {
+        k: v.float() if torch.is_tensor(v) and v.is_floating_point() else v
+        for k, v in batch.items()
+    }
+    out = single(batch)
+    assert out["energy"].dtype == torch.float32
+    torch.testing.assert_close(
+        out["energy"].double(), reference["energy"], atol=1e-4, rtol=1e-5
+    )
+    assert torch.isfinite(out["forces"]).all()
+    with torch.no_grad():
+        single.leh_onsite[0].weight.fill_(float("nan"))
+    with pytest.raises(RuntimeError, match="NaN or inf"):
+        single(batch)
