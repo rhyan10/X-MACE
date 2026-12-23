@@ -9,6 +9,28 @@ X-MACE is built on [MACE](https://github.com/ACEsuit/mace). Every state is the
 energy of a ground-state MACE model (the *backbone*) plus a learned per-state
 correction, so any MACE architecture or foundation model can carry excited states.
 
+## Pretrained models
+
+Pretrained X-MACE foundation models are on Hugging Face:
+[RhyanBarrett/X-MACE-foundations](https://huggingface.co/RhyanBarrett/X-MACE-foundations).
+They are fine-tuned from MACE-POLAR-1-S on ADC(2) and TD-DFT excited-state data (one
+head per level of theory) and give energies and forces of S0 and the lowest singlet
+states of organic molecules. Use them directly or as a starting point for fine-tuning:
+
+    pip install graph_longrange huggingface_hub
+
+```python
+from huggingface_hub import hf_hub_download
+from mace.calculators import ExcitedMACECalculator
+
+path = hf_hub_download("RhyanBarrett/X-MACE-foundations", "xmace-leh-threehead-v1.model")
+calc = ExcitedMACECalculator(path, device="cuda", head="adc2")
+```
+
+The models are for non-commercial use only (they inherit the licence of MACE-POLAR-1).
+If you use them, please cite arXiv:2604.12699; see the model card for all citations.
+
+
 ## Features
 
 * **Two models.** `ExcitedMACE` (one readout per state) and
